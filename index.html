@@ -1,0 +1,1526 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>算数・数学 面積・体積プリント自動生成システム</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: 教科書体に近い可読性の高いフォントと数字用フォント -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    /* ベースフォント設定 */
+    body {
+      font-family: 'Noto Sans JP', sans-serif;
+      background-color: #f1f5f9;
+      color: #1e293b;
+    }
+
+    /* プリント用紙内のフォント（児童・生徒に見やすいスタイル） */
+    .worksheet-font {
+      font-family: 'Noto Sans JP', sans-serif;
+    }
+
+    /* A4縦用紙の画面プレビュー用スタイル (210mm x 297mm) */
+    .a4-sheet {
+      width: 210mm;
+      height: 297mm;
+      padding: 11mm 13mm;
+      margin: 0 auto 24px auto;
+      background: #ffffff;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* 分数表示用CSS（縦積み分数） */
+    .frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      font-size: 0.85em;
+      line-height: 1.05;
+      margin: 0 2px;
+    }
+    .frac-num {
+      border-bottom: 1.2px solid currentColor;
+      padding: 0 2px;
+    }
+    .frac-den {
+      padding: 0 2px;
+    }
+
+    /* 印刷時の厳密なレイアウト制御 */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 0;
+      }
+
+      html, body {
+        width: 210mm;
+        height: auto;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      /* 操作UI・設定画面はすべて非表示 */
+      .no-print {
+        display: none !important;
+      }
+
+      #preview-container {
+        padding: 0 !important;
+        margin: 0 !important;
+        display: block !important;
+      }
+
+      .a4-sheet {
+        width: 210mm !important;
+        height: 297mm !important;
+        margin: 0 !important;
+        padding: 11mm 13mm !important;
+        box-shadow: none !important;
+        border: none !important;
+        page-break-after: always;
+        break-after: page;
+      }
+
+      .a4-sheet:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+    }
+
+    /* モバイル画面でのA4プレビュー縮小対応 */
+    @media screen and (max-width: 820px) {
+      .preview-scroll-wrapper {
+        overflow-x: auto;
+        padding-bottom: 1rem;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ==================== 1. 設定画面（問題作成・カスタマイズモード） ==================== -->
+  <div id="settings-view" class="no-print w-full">
+    <div class="w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-3 sm:py-4 lg:h-screen flex flex-col justify-between lg:overflow-hidden">
+      <!-- ヘッダー -->
+      <header class="mb-3 lg:mb-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-200 pb-2.5 shrink-0">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+            小・中学校対応
+          </div>
+          <h1 class="text-xl sm:text-2xl font-bold text-slate-800 tracking-tight">面積・体積プリント自動生成</h1>
+        </div>
+        <p class="text-xs text-slate-500">数値と完全に比例した正確な図形で、A4縦サイズの学習プリントを即座に作成します。</p>
+      </header>
+
+      <!-- メッセージ通知エリア（alertの代替） -->
+      <div id="toast-box" class="hidden mb-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2 shrink-0">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+        <span id="toast-message">エラーメッセージ</span>
+      </div>
+
+      <!-- メイン設定グリッド（横3列レスポンシブ構成：①・②・③） -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4 lg:flex-1 lg:min-h-0">
+        <!-- 1列目（①）：対象単元・図形の選択 -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col justify-between lg:overflow-y-auto">
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                <span class="w-6 h-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-xs font-bold shrink-0">1</span>
+                出題する図形・単元
+              </h2>
+              <div class="flex gap-1.5">
+                <button type="button" onclick="toggleAllShapes(true)" class="text-xs px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">全選択</button>
+                <button type="button" onclick="toggleAllShapes(false)" class="text-xs px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">解除</button>
+              </div>
+            </div>
+
+            <!-- 平面図形 -->
+            <div class="mb-3.5">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                平面図形（面積を求める問題）
+              </h3>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="shape-checkbox flex items-center gap-2 p-2 rounded-xl border border-slate-200 cursor-pointer hover:bg-indigo-50/50 transition select-none">
+                  <input type="checkbox" name="shape" value="rect" checked class="w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500 shrink-0">
+                  <span class="text-xs sm:text-sm font-medium text-slate-700">長方形・正方形</span>
+                </label>
+                <label class="shape-checkbox flex items-center gap-2 p-2 rounded-xl border border-slate-200 cursor-pointer hover:bg-indigo-50/50 transition select-none">
+                  <input type="checkbox" name="shape" value="parallelogram" checked class="w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500 shrink-0">
+                  <span class="text-xs sm:text-sm font-medium text-slate-700">平行四辺形</span>
+                </label>
+                <label class="shape-checkbox flex items-center gap-2 p-2 rounded-xl border border-slate-200 cursor-pointer hover:bg-indigo-50/50 transition select-none">
+                  <input type="checkbox" name="shape" value="triangle" checked class="w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500 shrink-0">
+                  <span class="text-xs sm:text-sm font-medium text-slate-700">三角形</span>
+                </label>
+                <label class="shape-checkbox flex items-center gap-2 p-2 rounded-xl border border-slate-200 cursor-pointer hover:bg-indigo-50/50 transition select-none">
+                  <input type="checkbox" name="shape" value="trapezoid" checked class="w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500 shrink-0">
+                  <span class="text-xs sm:text-sm font-medium text-slate-700">台形</span>
+                </label>
+                <label class="shape-checkbox flex items-center gap-2 p-2 rounded-xl border border-slate-200 cursor-pointer hover:bg-indigo-50/50 transition select-none">
+                  <input type="checkbox" name="shape" value="rhombus" class="w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500 shrink-0">
+                  <span class="text-xs sm:text-sm font-medium text-slate-700">ひし形</span>
+                </label>
+                <label class="shape-checkbox flex items-center gap-2 p-2 rounded-xl border border-slate-200 cursor-pointer hover:bg-indigo-50/50 transition select-none">
+                  <input type="checkbox" name="shape" value="circle" class="w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500 shrink-0">
+                  <span class="text-xs sm:text-sm font-medium text-slate-700">円・おうぎ形</span>
+                </label>
+                <label class="shape-checkbox flex items-center gap-2 p-2 rounded-xl border border-slate-200 cursor-pointer hover:bg-indigo-50/50 transition select-none col-span-2">
+                  <input type="checkbox" name="shape" value="lshape" class="w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500 shrink-0">
+                  <span class="text-xs sm:text-sm font-medium text-slate-700">複合図形（L字型）</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- 立体図形 -->
+            <div>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                立体図形（体積を求める問題）
+              </h3>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="shape-checkbox flex items-center gap-2 p-2 rounded-xl border border-slate-200 cursor-pointer hover:bg-indigo-50/50 transition select-none">
+                  <input type="checkbox" name="shape" value="box" class="w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500 shrink-0">
+                  <span class="text-xs sm:text-sm font-medium text-slate-700">直方体・立方体</span>
+                </label>
+                <label class="shape-checkbox flex items-center gap-2 p-2 rounded-xl border border-slate-200 cursor-pointer hover:bg-indigo-50/50 transition select-none">
+                  <input type="checkbox" name="shape" value="prism" class="w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500 shrink-0">
+                  <span class="text-xs sm:text-sm font-medium text-slate-700">三角柱（角柱）</span>
+                </label>
+                <label class="shape-checkbox flex items-center gap-2 p-2 rounded-xl border border-slate-200 cursor-pointer hover:bg-indigo-50/50 transition select-none col-span-2">
+                  <input type="checkbox" name="shape" value="cylinder" class="w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500 shrink-0">
+                  <span class="text-xs sm:text-sm font-medium text-slate-700">円柱</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-3 pt-2 border-t border-slate-100 text-[11px] text-slate-400">
+            ※ 三角形は高さが内部にある標準形と、外部にある鈍角三角形の両方が出題されます。
+          </div>
+        </section>
+
+        <!-- 2列目（②）：難易度・数値・問題数設定 -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col justify-between lg:overflow-y-auto">
+          <div>
+            <h2 class="text-base font-bold text-slate-800 flex items-center gap-2 mb-3">
+              <span class="w-6 h-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-xs font-bold shrink-0">2</span>
+              難易度・数値・問題数の設定
+            </h2>
+
+            <div class="space-y-3">
+              <!-- 数値のタイプ -->
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">数値のタイプ</label>
+                <div class="space-y-1.5">
+                  <label class="flex items-center gap-2.5 p-2 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 transition">
+                    <input type="radio" name="numType" value="integer" checked class="w-4 h-4 text-indigo-600">
+                    <span class="text-xs sm:text-sm text-slate-700">整数のみ（基本）</span>
+                  </label>
+                  <label class="flex items-center gap-2.5 p-2 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 transition">
+                    <input type="radio" name="numType" value="decimal" class="w-4 h-4 text-indigo-600">
+                    <span class="text-xs sm:text-sm text-slate-700">小数を含む（小数第一位）</span>
+                  </label>
+                  <label class="flex items-center gap-2.5 p-2 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 transition">
+                    <input type="radio" name="numType" value="fraction" class="w-4 h-4 text-indigo-600">
+                    <span class="text-xs sm:text-sm text-slate-700">分数を含む（発展）</span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- 長さの単位 -->
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">長さの単位</label>
+                <div class="grid grid-cols-3 gap-2">
+                  <label class="cursor-pointer">
+                    <input type="radio" name="unitMode" value="cm" checked class="peer sr-only">
+                    <div class="p-2 text-center rounded-xl border border-slate-200 peer-checked:border-indigo-600 peer-checked:bg-indigo-50 peer-checked:text-indigo-700 font-bold text-xs sm:text-sm transition">
+                      cm
+                    </div>
+                  </label>
+                  <label class="cursor-pointer">
+                    <input type="radio" name="unitMode" value="m" class="peer sr-only">
+                    <div class="p-2 text-center rounded-xl border border-slate-200 peer-checked:border-indigo-600 peer-checked:bg-indigo-50 peer-checked:text-indigo-700 font-bold text-xs sm:text-sm transition">
+                      m
+                    </div>
+                  </label>
+                  <label class="cursor-pointer">
+                    <input type="radio" name="unitMode" value="mixed" class="peer sr-only">
+                    <div class="p-2 text-center rounded-xl border border-slate-200 peer-checked:border-indigo-600 peer-checked:bg-indigo-50 peer-checked:text-indigo-700 font-bold text-xs sm:text-sm transition">
+                      混合
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <!-- 円周率 -->
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">円周率の表記</label>
+                <div class="grid grid-cols-2 gap-2">
+                  <label class="cursor-pointer">
+                    <input type="radio" name="piMode" value="3.14" checked class="peer sr-only">
+                    <div class="p-2 text-center rounded-xl border border-slate-200 peer-checked:border-indigo-600 peer-checked:bg-indigo-50 peer-checked:text-indigo-700 font-bold text-xs sm:text-sm transition">
+                      3.14（小学校）
+                    </div>
+                  </label>
+                  <label class="cursor-pointer">
+                    <input type="radio" name="piMode" value="pi" class="peer sr-only">
+                    <div class="p-2 text-center rounded-xl border border-slate-200 peer-checked:border-indigo-600 peer-checked:bg-indigo-50 peer-checked:text-indigo-700 font-bold text-xs sm:text-sm transition">
+                      π（中学校）
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <!-- 問題数 -->
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">1ページあたりの問題数</label>
+                <div class="grid grid-cols-3 gap-2">
+                  <label class="cursor-pointer">
+                    <input type="radio" name="qCount" value="4" class="peer sr-only">
+                    <div class="p-1.5 text-center rounded-xl border border-slate-200 peer-checked:border-indigo-600 peer-checked:bg-indigo-50 peer-checked:text-indigo-700 font-bold text-xs sm:text-sm transition">
+                      4問<span class="block text-[10px] font-normal text-slate-500">ゆとり</span>
+                    </div>
+                  </label>
+                  <label class="cursor-pointer">
+                    <input type="radio" name="qCount" value="6" checked class="peer sr-only">
+                    <div class="p-1.5 text-center rounded-xl border border-slate-200 peer-checked:border-indigo-600 peer-checked:bg-indigo-50 peer-checked:text-indigo-700 font-bold text-xs sm:text-sm transition">
+                      6問<span class="block text-[10px] font-normal text-slate-500">標準</span>
+                    </div>
+                  </label>
+                  <label class="cursor-pointer">
+                    <input type="radio" name="qCount" value="8" class="peer sr-only">
+                    <div class="p-1.5 text-center rounded-xl border border-slate-200 peer-checked:border-indigo-600 peer-checked:bg-indigo-50 peer-checked:text-indigo-700 font-bold text-xs sm:text-sm transition">
+                      8問<span class="block text-[10px] font-normal text-slate-500">演習</span>
+                    </div>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3列目（③）：プリントメタ情報・表示オプション -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col justify-between lg:overflow-y-auto">
+          <div>
+            <h2 class="text-base font-bold text-slate-800 flex items-center gap-2 mb-3.5">
+              <span class="w-6 h-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-xs font-bold shrink-0">3</span>
+              タイトル・表示オプション
+            </h2>
+
+            <div class="space-y-4">
+              <div>
+                <label for="print-title" class="block text-xs font-bold text-slate-700 mb-1.5">プリントのタイトル</label>
+                <input type="text" id="print-title" value="面積・体積のれんしゅう" placeholder="例：5年算数 面積テスト" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm">
+              </div>
+
+              <div>
+                <label for="sheet-count" class="block text-xs font-bold text-slate-700 mb-1.5">作成枚数（1〜20枚）</label>
+                <div class="flex items-center gap-2">
+                  <input type="number" id="sheet-count" value="1" min="1" max="20" class="w-24 px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm font-bold text-center">
+                  <span class="text-sm font-medium text-slate-600">枚</span>
+                  <div class="flex gap-1 ml-auto">
+                    <button type="button" onclick="document.getElementById('sheet-count').value=1" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700 transition">1枚</button>
+                    <button type="button" onclick="document.getElementById('sheet-count').value=3" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700 transition">3枚</button>
+                    <button type="button" onclick="document.getElementById('sheet-count').value=5" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700 transition">5枚</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="space-y-2">
+                <label class="block text-xs font-bold text-slate-700">用紙レイアウト設定</label>
+                <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 transition select-none">
+                  <input type="checkbox" id="show-meta" checked class="w-4 h-4 mt-0.5 text-indigo-600 rounded focus:ring-indigo-500 shrink-0">
+                  <div>
+                    <span class="block text-xs sm:text-sm font-medium text-slate-700">日付・名前・点数欄を表示</span>
+                    <span class="block text-[11px] text-slate-400">プリント上部に記入欄を設けます</span>
+                  </div>
+                </label>
+                <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 transition select-none">
+                  <input type="checkbox" id="show-answer" checked class="w-4 h-4 mt-0.5 text-indigo-600 rounded focus:ring-indigo-500 shrink-0">
+                  <div>
+                    <span class="block text-xs sm:text-sm font-medium text-slate-700">解答・解説プリントを同時生成</span>
+                    <span class="block text-[11px] text-slate-400">問題ページの後に模範解答を出力します</span>
+                  </div>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-3 pt-2.5 border-t border-slate-100 text-[11px] text-slate-400">
+            ※ 複数枚作成時は、すべて異なる数値の問題が自動生成されます。
+          </div>
+        </section>
+      </div>
+
+      <!-- フッターアクションボタン -->
+      <div class="mt-3 lg:mt-2.5 pt-1.5 shrink-0 flex justify-center">
+        <button type="button" onclick="generateAndShowPreview()" class="w-full sm:w-auto px-10 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm sm:text-base shadow-md shadow-indigo-200 transition flex items-center justify-center gap-2 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+          プリントを作成する（プレビューへ進む）
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 2. プリント作成画面（プレビュー・印刷モード） ==================== -->
+  <div id="preview-view" class="hidden w-full min-h-screen flex-col">
+    <!-- 操作バー（印刷時は非表示） -->
+    <div class="no-print sticky top-0 z-30 bg-slate-800 text-white shadow-md px-4 py-3">
+      <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <button type="button" onclick="backToSettings()" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-sm font-medium transition flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+          設定画面に戻る
+        </button>
+
+        <div class="flex items-center gap-2.5">
+          <button type="button" onclick="regenerateProblems()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-bold transition flex items-center gap-1.5 shadow-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+            数値をシャッフル
+          </button>
+
+          <button type="button" onclick="window.print()" class="px-5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-sm font-bold transition flex items-center gap-1.5 shadow-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+            印刷する（PDF保存）
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- A4用紙プレビュー描画領域 -->
+    <div id="preview-container" class="preview-scroll-wrapper py-6 px-2 sm:px-6 flex-1">
+      <!-- JavaScriptによって .a4-sheet 要素がここに挿入されます -->
+    </div>
+  </div>
+
+  <!-- ==================== JavaScript: 数学演算・SVG比率描画エンジン ==================== -->
+  <script>
+    /**
+     * 厳密な有理数（分数・小数・整数）計算クラス
+     * 浮動小数点誤差 (0.30000000000000004 等) を完全に排除し、
+     * 整数・小数・分数のすべてを統一的に演算・フォーマットする。
+     */
+    class ExactNum {
+      constructor(num, den = 1, mode = 'integer') {
+        if (den < 0) { num = -num; den = -den; }
+        const g = ExactNum.gcd(Math.abs(Math.round(num)), Math.abs(Math.round(den)));
+        this.num = Math.round(num) / g;
+        this.den = Math.round(den) / g;
+        this.mode = mode; // 'integer' | 'decimal' | 'fraction'
+      }
+
+      static gcd(a, b) {
+        while (b !== 0) {
+          let t = b;
+          b = a % b;
+          a = t;
+        }
+        return a || 1;
+      }
+
+      // 10倍整数値からExactNumを生成（小数第一位用）
+      static fromTenths(tenths, mode = 'decimal') {
+        return new ExactNum(tenths, 10, mode);
+      }
+
+      get value() {
+        return this.num / this.den;
+      }
+
+      add(other) {
+        const mode = (this.mode === 'fraction' || other.mode === 'fraction') ? 'fraction' :
+                     (this.mode === 'decimal' || other.mode === 'decimal') ? 'decimal' : 'integer';
+        return new ExactNum(this.num * other.den + other.num * this.den, this.den * other.den, mode);
+      }
+
+      sub(other) {
+        const mode = (this.mode === 'fraction' || other.mode === 'fraction') ? 'fraction' :
+                     (this.mode === 'decimal' || other.mode === 'decimal') ? 'decimal' : 'integer';
+        return new ExactNum(this.num * other.den - other.num * this.den, this.den * other.den, mode);
+      }
+
+      mul(other) {
+        const mode = (this.mode === 'fraction' || other.mode === 'fraction') ? 'fraction' :
+                     (this.mode === 'decimal' || other.mode === 'decimal') ? 'decimal' : 'integer';
+        return new ExactNum(this.num * other.num, this.den * other.den, mode);
+      }
+
+      divInt(n) {
+        return new ExactNum(this.num, this.den * n, this.mode);
+      }
+
+      // テキスト表現（式やSVGラベル用）
+      toPlainText() {
+        if (this.den === 1) return `${this.num}`;
+        if (this.mode !== 'fraction') {
+          // 有限小数として丸め誤差なく表示
+          const val = Math.round((this.num / this.den) * 100000) / 100000;
+          return `${val}`;
+        }
+        return `${this.num}/${this.den}`;
+      }
+
+      // HTML表現（分数モード時は縦積み分数HTMLを返す）
+      toHTML() {
+        if (this.den === 1) return `${this.num}`;
+        if (this.mode !== 'fraction') {
+          const val = Math.round((this.num / this.den) * 100000) / 100000;
+          return `${val}`;
+        }
+        return `<span class="frac"><span class="frac-num">${this.num}</span><span class="frac-den">${this.den}</span></span>`;
+      }
+    }
+
+    // ==================== 乱数・バランス制御ユーティリティ ====================
+    function randInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    /**
+     * 指定された数値タイプに応じた寸法を生成する
+     * @param {string} numType 'integer' | 'decimal' | 'fraction'
+     * @param {number} minVal 最小値目安
+     * @param {number} maxVal 最大値目安
+     */
+    function generateDimension(numType, minVal = 3, maxVal = 12) {
+      if (numType === 'integer') {
+        return new ExactNum(randInt(minVal, maxVal), 1, 'integer');
+      }
+      if (numType === 'decimal') {
+        // 整数と小数第一位（.2, .4, .5, .6, .8 など扱いやすい値を中心に）を混ぜる
+        if (Math.random() < 0.35) {
+          return new ExactNum(randInt(minVal, maxVal), 1, 'decimal');
+        }
+        const tenths = randInt(minVal * 10 + 1, maxVal * 10 - 1);
+        return ExactNum.fromTenths(tenths, 'decimal');
+      }
+      if (numType === 'fraction') {
+        // 50%の確率で整数、50%の確率で分母2, 3, 4, 5の既約分数
+        if (Math.random() < 0.45) {
+          return new ExactNum(randInt(minVal, Math.min(maxVal, 9)), 1, 'fraction');
+        }
+        const dens = [2, 3, 4, 5];
+        const den = dens[randInt(0, dens.length - 1)];
+        let num = randInt(den + 1, den * 6 - 1);
+        if (num % den === 0) num += 1;
+        return new ExactNum(num, den, 'fraction');
+      }
+      return new ExactNum(randInt(minVal, maxVal), 1, 'integer');
+    }
+
+    /**
+     * 2つの寸法の比率が極端（1 : maxRatio超）にならないよう生成する
+     */
+    function generateBalancedPair(numType, minVal = 3, maxVal = 12, maxRatio = 3.0) {
+      for (let i = 0; i < 30; i++) {
+        const a = generateDimension(numType, minVal, maxVal);
+        const b = generateDimension(numType, minVal, maxVal);
+        const ratio = Math.max(a.value / b.value, b.value / a.value);
+        if (ratio <= maxRatio) {
+          return [a, b];
+        }
+      }
+      return [new ExactNum(6, 1, numType), new ExactNum(4, 1, numType)];
+    }
+
+    // ==================== SVG スケーリング＆描画ヘルパー ====================
+    const SVG_W = 250;
+    const SVG_H = 165;
+    const PAD_LEFT = 36;
+    const PAD_RIGHT = 38;
+    const PAD_TOP = 24;
+    const PAD_BOTTOM = 32;
+    const AVAIL_W = SVG_W - PAD_LEFT - PAD_RIGHT; // 176px
+    const AVAIL_H = SVG_H - PAD_TOP - PAD_BOTTOM; // 109px
+
+    // 3D見取り図用の共通投影定数（斜め35度、奥行き短縮率0.55）
+    const ISO_ANGLE = (35 * Math.PI) / 180;
+    const ISO_DEPTH_FACTOR = 0.55;
+    const ISO_COS = Math.cos(ISO_ANGLE) * ISO_DEPTH_FACTOR;
+    const ISO_SIN = Math.sin(ISO_ANGLE) * ISO_DEPTH_FACTOR;
+
+    // 辺と数値ラベルの対応カラーパレット（視認性・印刷時の発色を考慮）
+    const DIM_COLORS = {
+      blue: '#2563eb',    // 底辺・よこ・半径など
+      red: '#e11d48',     // 高さ・たて（点線含む）
+      green: '#059669',   // 上底・奥行き・第2対角線
+      purple: '#7c3aed',  // 複合図形の第4辺など
+      neutral: '#1e293b'  // ラベルのない輪郭線
+    };
+
+    /**
+     * 論理バウンディングボックスから統一スケール係数と描画開始オフセット(ox, oy)を計算
+     */
+    function calcTransform(boxW, boxH) {
+      const scale = Math.min(AVAIL_W / boxW, AVAIL_H / boxH);
+      const drawnW = boxW * scale;
+      const drawnH = boxH * scale;
+      const ox = PAD_LEFT + (AVAIL_W - drawnW) / 2;
+      const oy = PAD_TOP + (AVAIL_H - drawnH) / 2;
+      return { scale, ox, oy, drawnW, drawnH };
+    }
+
+    /**
+     * SVG内の寸法テキスト要素を生成（対応する辺と同じ色で着色＋白縁取り）
+     */
+    function svgLabel(x, y, dimObj, color = DIM_COLORS.blue, unit = 'cm', anchor = 'middle', baseline = 'middle') {
+      const text = `${dimObj.toPlainText()}${unit}`;
+      return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" dominant-baseline="${baseline}"
+        font-size="11.5" font-weight="700" fill="${color}"
+        stroke="#ffffff" stroke-width="3" paint-order="stroke">${text}</text>`;
+    }
+
+    function svgTextRaw(x, y, str, color = DIM_COLORS.neutral, anchor = 'middle', baseline = 'middle', size = 11.5) {
+      return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" dominant-baseline="${baseline}"
+        font-size="${size}" font-weight="700" fill="${color}"
+        stroke="#ffffff" stroke-width="3" paint-order="stroke">${str}</text>`;
+    }
+
+    /**
+     * 直角記号（┐）の描画
+     * corner: [x, y], dir1: 単位ベクトル1, dir2: 単位ベクトル2
+     */
+    function svgRightAngle(cx, cy, u1x, u1y, u2x, u2y, size = 7, color = '#475569') {
+      const p1x = cx + u1x * size;
+      const p1y = cy + u1y * size;
+      const p2x = p1x + u2x * size;
+      const p2y = p1y + u2y * size;
+      const p3x = cx + u2x * size;
+      const p3y = cy + u2y * size;
+      return `<polyline points="${p1x.toFixed(1)},${p1y.toFixed(1)} ${p2x.toFixed(1)},${p2y.toFixed(1)} ${p3x.toFixed(1)},${p3y.toFixed(1)}"
+        fill="none" stroke="${color}" stroke-width="1.1" />`;
+    }
+
+    // ==================== 各図形の問題生成＆SVG構築ロジック ====================
+
+    const ShapeGenerators = {
+      // 1. 長方形・正方形
+      rect(numType, piMode, unit = 'cm') {
+        const isSquare = Math.random() < 0.3;
+        let w, h;
+        if (isSquare) {
+          w = generateDimension(numType, 3, 11);
+          h = w;
+        } else {
+          [w, h] = generateBalancedPair(numType, 3, 12, 2.8);
+          if (w.value === h.value) w = w.add(new ExactNum(1, 1, numType));
+        }
+
+        const area = w.mul(h);
+        const { scale, ox, oy, drawnW, drawnH } = calcTransform(w.value, h.value);
+        const cW = DIM_COLORS.blue;
+        const cH = DIM_COLORS.red;
+
+        const svg = `
+          <svg viewBox="0 0 ${SVG_W} ${SVG_H}" class="w-full h-full">
+            <!-- 塗りつぶし背景と上・右辺 -->
+            <rect x="${ox.toFixed(1)}" y="${oy.toFixed(1)}" width="${drawnW.toFixed(1)}" height="${drawnH.toFixed(1)}"
+              fill="#f8fafc" stroke="${DIM_COLORS.neutral}" stroke-width="1.4" />
+            ${svgRightAngle(ox, oy + drawnH, 1, 0, 0, -1)}
+            <!-- 左辺（たて・赤） -->
+            <line x1="${ox.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${ox.toFixed(1)}" y2="${(oy + drawnH).toFixed(1)}"
+              stroke="${cH}" stroke-width="2.2" stroke-linecap="round" />
+            <!-- 下辺（よこ・青） -->
+            <line x1="${ox.toFixed(1)}" y1="${(oy + drawnH).toFixed(1)}" x2="${(ox + drawnW).toFixed(1)}" y2="${(oy + drawnH).toFixed(1)}"
+              stroke="${cW}" stroke-width="2.2" stroke-linecap="round" />
+            ${svgLabel(ox - 7, oy + drawnH / 2, h, cH, unit, 'end', 'middle')}
+            ${svgLabel(ox + drawnW / 2, oy + drawnH + 15, w, cW, unit)}
+          </svg>
+        `;
+
+        return {
+          category: 'area',
+          title: isSquare ? '正方形の面積' : '長方形の面積',
+          svg,
+          formulaHTML: `${h.toHTML()} × ${w.toHTML()}`,
+          answerHTML: `${area.toHTML()} ${unit}²`
+        };
+      },
+
+      // 2. 平行四辺形
+      parallelogram(numType, piMode, unit = 'cm') {
+        const [base, height] = generateBalancedPair(numType, 4, 11, 2.5);
+        const slant = height.value * (0.3 + Math.random() * 0.25); // 傾き水平成分
+        const totalW = base.value + slant;
+
+        const { scale, ox, oy, drawnW, drawnH } = calcTransform(totalW, height.value);
+        const bPx = base.value * scale;
+        const sPx = slant * scale;
+
+        const p1 = [ox + sPx, oy];
+        const p2 = [ox + sPx + bPx, oy];
+        const p3 = [ox + bPx, oy + drawnH];
+        const p4 = [ox, oy + drawnH];
+
+        const area = base.mul(height);
+        const cBase = DIM_COLORS.blue;
+        const cHeight = DIM_COLORS.red;
+
+        const svg = `
+          <svg viewBox="0 0 ${SVG_W} ${SVG_H}" class="w-full h-full">
+            <polygon points="${p1.join(',')} ${p2.join(',')} ${p3.join(',')} ${p4.join(',')}"
+              fill="#f8fafc" stroke="${DIM_COLORS.neutral}" stroke-width="1.4" stroke-linejoin="round" />
+            <!-- 底辺（青） -->
+            <line x1="${p4[0].toFixed(1)}" y1="${p4[1].toFixed(1)}" x2="${p3[0].toFixed(1)}" y2="${p3[1].toFixed(1)}"
+              stroke="${cBase}" stroke-width="2.2" stroke-linecap="round" />
+            <!-- 高さの補助線（赤の点線） -->
+            <line x1="${p1[0].toFixed(1)}" y1="${oy.toFixed(1)}" x2="${p1[0].toFixed(1)}" y2="${(oy + drawnH).toFixed(1)}"
+              stroke="${cHeight}" stroke-width="1.6" stroke-dasharray="3.5,3" />
+            ${svgRightAngle(p1[0], oy + drawnH, 1, 0, 0, -1, 7, cHeight)}
+            ${svgLabel(ox + bPx / 2, oy + drawnH + 15, base, cBase, unit)}
+            ${svgLabel(p1[0] + 6, oy + drawnH / 2, height, cHeight, unit, 'start', 'middle')}
+          </svg>
+        `;
+
+        return {
+          category: 'area',
+          title: '平行四辺形の面積',
+          svg,
+          formulaHTML: `${base.toHTML()} × ${height.toHTML()}`,
+          answerHTML: `${area.toHTML()} ${unit}²`
+        };
+      },
+
+      // 3. 三角形（高さが内部にあるパターン ＋ 高さが外側にある鈍角三角形パターン）
+      triangle(numType, piMode, unit = 'cm') {
+        const [base, height] = generateBalancedPair(numType, 4, 12, 2.4);
+        const area = base.mul(height).divInt(2);
+        const isOutsideHeight = Math.random() < 0.45; // 45%の確率で高さが三角形の外にあるパターン
+        const cBase = DIM_COLORS.blue;
+        const cHeight = DIM_COLORS.red;
+
+        let svg = '';
+
+        if (!isOutsideHeight) {
+          // パターンA：高さが三角形の内部にある（鋭角三角形）
+          const apexRatio = 0.3 + Math.random() * 0.4;
+          const { scale, ox, oy, drawnW, drawnH } = calcTransform(base.value, height.value);
+
+          const pTop = [ox + drawnW * apexRatio, oy];
+          const pLeft = [ox, oy + drawnH];
+          const pRight = [ox + drawnW, oy + drawnH];
+
+          svg = `
+            <svg viewBox="0 0 ${SVG_W} ${SVG_H}" class="w-full h-full">
+              <polygon points="${pTop.join(',')} ${pRight.join(',')} ${pLeft.join(',')}"
+                fill="#f8fafc" stroke="${DIM_COLORS.neutral}" stroke-width="1.4" stroke-linejoin="round" />
+              <!-- 底辺（青） -->
+              <line x1="${pLeft[0].toFixed(1)}" y1="${pLeft[1].toFixed(1)}" x2="${pRight[0].toFixed(1)}" y2="${pRight[1].toFixed(1)}"
+                stroke="${cBase}" stroke-width="2.2" stroke-linecap="round" />
+              <!-- 高さの補助線（赤の点線） -->
+              <line x1="${pTop[0].toFixed(1)}" y1="${oy.toFixed(1)}" x2="${pTop[0].toFixed(1)}" y2="${(oy + drawnH).toFixed(1)}"
+                stroke="${cHeight}" stroke-width="1.6" stroke-dasharray="3.5,3" />
+              ${svgRightAngle(pTop[0], oy + drawnH, 1, 0, 0, -1, 7, cHeight)}
+              ${svgLabel(ox + drawnW / 2, oy + drawnH + 15, base, cBase, unit)}
+              ${svgLabel(pTop[0] + 6, oy + drawnH * 0.55, height, cHeight, unit, 'start', 'middle')}
+            </svg>
+          `;
+        } else {
+          // パターンB：高さが三角形の外側にある（鈍角三角形・底辺の延長線上に垂線を下ろす）
+          const overhangRatio = 0.38 + Math.random() * 0.22;
+          const overhangVal = base.value * overhangRatio;
+          const totalW = base.value + overhangVal;
+          const extendRight = Math.random() < 0.65;
+
+          const { scale, ox, oy, drawnW, drawnH } = calcTransform(totalW, height.value);
+          const bPx = base.value * scale;
+          const ovPx = overhangVal * scale;
+
+          if (extendRight) {
+            const pLeft = [ox, oy + drawnH];
+            const pRight = [ox + bPx, oy + drawnH];
+            const pTop = [ox + bPx + ovPx, oy];
+            const footX = pTop[0];
+            const footY = oy + drawnH;
+
+            svg = `
+              <svg viewBox="0 0 ${SVG_W} ${SVG_H}" class="w-full h-full">
+                <!-- 底辺の延長補助線（破線） -->
+                <line x1="${pRight[0].toFixed(1)}" y1="${footY.toFixed(1)}" x2="${footX.toFixed(1)}" y2="${footY.toFixed(1)}"
+                  stroke="#64748b" stroke-width="1.2" stroke-dasharray="3.5,3" />
+                <!-- 高さの補助線（赤の点線） -->
+                <line x1="${footX.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${footX.toFixed(1)}" y2="${footY.toFixed(1)}"
+                  stroke="${cHeight}" stroke-width="1.6" stroke-dasharray="3.5,3" />
+                <!-- 三角形本体 -->
+                <polygon points="${pTop.join(',')} ${pRight.join(',')} ${pLeft.join(',')}"
+                  fill="#f8fafc" stroke="${DIM_COLORS.neutral}" stroke-width="1.4" stroke-linejoin="round" />
+                <!-- 底辺（青） -->
+                <line x1="${pLeft[0].toFixed(1)}" y1="${pLeft[1].toFixed(1)}" x2="${pRight[0].toFixed(1)}" y2="${pRight[1].toFixed(1)}"
+                  stroke="${cBase}" stroke-width="2.2" stroke-linecap="round" />
+                ${svgRightAngle(footX, footY, -1, 0, 0, -1, 7, cHeight)}
+                ${svgLabel(ox + bPx / 2, footY + 15, base, cBase, unit)}
+                ${svgLabel(footX + 6, oy + drawnH * 0.5, height, cHeight, unit, 'start', 'middle')}
+              </svg>
+            `;
+          } else {
+            const pTop = [ox, oy];
+            const pLeft = [ox + ovPx, oy + drawnH];
+            const pRight = [ox + ovPx + bPx, oy + drawnH];
+            const footX = ox;
+            const footY = oy + drawnH;
+
+            svg = `
+              <svg viewBox="0 0 ${SVG_W} ${SVG_H}" class="w-full h-full">
+                <!-- 底辺の延長補助線（破線） -->
+                <line x1="${footX.toFixed(1)}" y1="${footY.toFixed(1)}" x2="${pLeft[0].toFixed(1)}" y2="${footY.toFixed(1)}"
+                  stroke="#64748b" stroke-width="1.2" stroke-dasharray="3.5,3" />
+                <!-- 高さの補助線（赤の点線） -->
+                <line x1="${footX.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${footX.toFixed(1)}" y2="${footY.toFixed(1)}"
+                  stroke="${cHeight}" stroke-width="1.6" stroke-dasharray="3.5,3" />
+                <!-- 三角形本体 -->
+                <polygon points="${pTop.join(',')} ${pRight.join(',')} ${pLeft.join(',')}"
+                  fill="#f8fafc" stroke="${DIM_COLORS.neutral}" stroke-width="1.4" stroke-linejoin="round" />
+                <!-- 底辺（青） -->
+                <line x1="${pLeft[0].toFixed(1)}" y1="${pLeft[1].toFixed(1)}" x2="${pRight[0].toFixed(1)}" y2="${pRight[1].toFixed(1)}"
+                  stroke="${cBase}" stroke-width="2.2" stroke-linecap="round" />
+                ${svgRightAngle(footX, footY, 1, 0, 0, -1, 7, cHeight)}
+                ${svgLabel(pLeft[0] + bPx / 2, footY + 15, base, cBase, unit)}
+                ${svgLabel(footX - 6, oy + drawnH * 0.5, height, cHeight, unit, 'end', 'middle')}
+              </svg>
+            `;
+          }
+        }
+
+        return {
+          category: 'area',
+          title: '三角形の面積',
+          svg,
+          formulaHTML: `${base.toHTML()} × ${height.toHTML()} ÷ 2`,
+          answerHTML: `${area.toHTML()} ${unit}²`
+        };
+      },
+
+      // 4. 台形
+      trapezoid(numType, piMode, unit = 'cm') {
+        let [topB, botB] = generateBalancedPair(numType, 3, 11, 2.4);
+        if (topB.value === botB.value) botB = botB.add(new ExactNum(2, 1, numType));
+        if (topB.value > botB.value) [topB, botB] = [botB, topB];
+
+        const height = generateDimension(numType, 3, 9);
+        const maxW = Math.max(topB.value, botB.value);
+        const { scale, ox, oy, drawnW, drawnH } = calcTransform(maxW, height.value);
+
+        const topPx = topB.value * scale;
+        const botPx = botB.value * scale;
+        const offsetTop = (drawnW - topPx) * 0.42;
+
+        const p1 = [ox + offsetTop, oy];
+        const p2 = [ox + offsetTop + topPx, oy];
+        const p3 = [ox + botPx, oy + drawnH];
+        const p4 = [ox, oy + drawnH];
+
+        const area = topB.add(botB).mul(height).divInt(2);
+        const cTop = DIM_COLORS.green;
+        const cBot = DIM_COLORS.blue;
+        const cHeight = DIM_COLORS.red;
+
+        const svg = `
+          <svg viewBox="0 0 ${SVG_W} ${SVG_H}" class="w-full h-full">
+            <polygon points="${p1.join(',')} ${p2.join(',')} ${p3.join(',')} ${p4.join(',')}"
+              fill="#f8fafc" stroke="${DIM_COLORS.neutral}" stroke-width="1.4" stroke-linejoin="round" />
+            <!-- 上底（緑） -->
+            <line x1="${p1[0].toFixed(1)}" y1="${p1[1].toFixed(1)}" x2="${p2[0].toFixed(1)}" y2="${p2[1].toFixed(1)}"
+              stroke="${cTop}" stroke-width="2.2" stroke-linecap="round" />
+            <!-- 下底（青） -->
+            <line x1="${p4[0].toFixed(1)}" y1="${p4[1].toFixed(1)}" x2="${p3[0].toFixed(1)}" y2="${p3[1].toFixed(1)}"
+              stroke="${cBot}" stroke-width="2.2" stroke-linecap="round" />
+            <!-- 高さ（赤の点線） -->
+            <line x1="${p1[0].toFixed(1)}" y1="${oy.toFixed(1)}" x2="${p1[0].toFixed(1)}" y2="${(oy + drawnH).toFixed(1)}"
+              stroke="${cHeight}" stroke-width="1.6" stroke-dasharray="3.5,3" />
+            ${svgRightAngle(p1[0], oy + drawnH, 1, 0, 0, -1, 7, cHeight)}
+            ${svgLabel(p1[0] + topPx / 2, oy - 10, topB, cTop, unit)}
+            ${svgLabel(ox + botPx / 2, oy + drawnH + 15, botB, cBot, unit)}
+            ${svgLabel(p1[0] + 6, oy + drawnH / 2, height, cHeight, unit, 'start', 'middle')}
+          </svg>
+        `;
+
+        return {
+          category: 'area',
+          title: '台形の面積',
+          svg,
+          formulaHTML: `(${topB.toHTML()} + ${botB.toHTML()}) × ${height.toHTML()} ÷ 2`,
+          answerHTML: `${area.toHTML()} ${unit}²`
+        };
+      },
+
+      // 5. ひし形
+      rhombus(numType, piMode, unit = 'cm') {
+        const [d1, d2] = generateBalancedPair(numType, 4, 12, 2.2);
+        const { scale, ox, oy, drawnW, drawnH } = calcTransform(d1.value, d2.value);
+
+        const cx = ox + drawnW / 2;
+        const cy = oy + drawnH / 2;
+
+        const pTop = [cx, oy];
+        const pRight = [ox + drawnW, cy];
+        const pBot = [cx, oy + drawnH];
+        const pLeft = [ox, cy];
+
+        const area = d1.mul(d2).divInt(2);
+        const cD1 = DIM_COLORS.blue;
+        const cD2 = DIM_COLORS.red;
+
+        const svg = `
+          <svg viewBox="0 0 ${SVG_W} ${SVG_H}" class="w-full h-full">
+            <polygon points="${pTop.join(',')} ${pRight.join(',')} ${pBot.join(',')} ${pLeft.join(',')}"
+              fill="#f8fafc" stroke="${DIM_COLORS.neutral}" stroke-width="1.4" stroke-linejoin="round" />
+            <!-- 横の対角線（青の点線） -->
+            <line x1="${ox.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(ox + drawnW).toFixed(1)}" y2="${cy.toFixed(1)}"
+              stroke="${cD1}" stroke-width="1.6" stroke-dasharray="3.5,3" />
+            <!-- 縦の対角線（赤の点線） -->
+            <line x1="${cx.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(oy + drawnH).toFixed(1)}"
+              stroke="${cD2}" stroke-width="1.6" stroke-dasharray="3.5,3" />
+            ${svgRightAngle(cx, cy, 1, 0, 0, -1, 6)}
+            ${svgLabel(cx + drawnW * 0.24, cy - 9, d1, cD1, unit)}
+            ${svgLabel(cx - 7, cy + drawnH * 0.24, d2, cD2, unit, 'end', 'middle')}
+          </svg>
+        `;
+
+        return {
+          category: 'area',
+          title: 'ひし形の面積',
+          svg,
+          formulaHTML: `${d1.toHTML()} × ${d2.toHTML()} ÷ 2`,
+          answerHTML: `${area.toHTML()} ${unit}²`
+        };
+      },
+
+      // 6. 円・おうぎ形
+      circle(numType, piMode, unit = 'cm') {
+        const angles = [360, 180, 90, 90, 180, 360];
+        const angle = angles[randInt(0, angles.length - 1)];
+
+        let r = generateDimension(numType === 'fraction' ? 'integer' : numType, 2, 8);
+        if (angle === 90 && r.num % 2 !== 0 && r.den === 1) {
+          r = r.add(new ExactNum(1, 1, r.mode));
+        }
+
+        const rVal = r.value;
+        let boxW = rVal * 2;
+        let boxH = rVal * 2;
+        if (angle === 180) { boxW = rVal * 2; boxH = rVal; }
+        if (angle === 90) { boxW = rVal; boxH = rVal; }
+
+        const { scale, ox, oy, drawnW, drawnH } = calcTransform(boxW, boxH);
+        const rPx = rVal * scale;
+        const cRad = DIM_COLORS.blue;
+
+        let shapeSVG = '';
+        if (angle === 360) {
+          const cx = ox + rPx;
+          const cy = oy + rPx;
+          shapeSVG = `
+            <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${rPx.toFixed(1)}"
+              fill="#f8fafc" stroke="${DIM_COLORS.neutral}" stroke-width="1.4" />
+            <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="2.4" fill="${cRad}" />
+            <line x1="${cx.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(cx + rPx).toFixed(1)}" y2="${cy.toFixed(1)}"
+              stroke="${cRad}" stroke-width="2.0" />
+            ${svgLabel(cx + rPx / 2, cy - 10, r, cRad, unit)}
+          `;
+        } else if (angle === 180) {
+          const cx = ox + rPx;
+          const cy = oy + rPx;
+          shapeSVG = `
+            <path d="M ${ox.toFixed(1)} ${cy.toFixed(1)} A ${rPx.toFixed(1)} ${rPx.toFixed(1)} 0 0 1 ${(ox + 2 * rPx).toFixed(1)} ${cy.toFixed(1)} Z"
+              fill="#f8fafc" stroke="${DIM_COLORS.neutral}" stroke-width="1.4" stroke-linejoin="round" />
+            <line x1="${ox.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(ox + 2 * rPx).toFixed(1)}" y2="${cy.toFixed(1)}"
+              stroke="${cRad}" stroke-width="2.2" />
+            <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="2.4" fill="${cRad}" />
+            ${svgLabel(cx, cy + 15, r.mul(new ExactNum(2, 1, r.mode)), cRad, unit)}
+          `;
+        } else {
+          const cx = ox;
+          const cy = oy + rPx;
+          shapeSVG = `
+            <path d="M ${cx.toFixed(1)} ${cy.toFixed(1)} L ${(cx + rPx).toFixed(1)} ${cy.toFixed(1)} A ${rPx.toFixed(1)} ${rPx.toFixed(1)} 0 0 0 ${cx.toFixed(1)} ${(cy - rPx).toFixed(1)} Z"
+              fill="#f8fafc" stroke="${DIM_COLORS.neutral}" stroke-width="1.4" stroke-linejoin="round" />
+            <line x1="${cx.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(cx + rPx).toFixed(1)}" y2="${cy.toFixed(1)}"
+              stroke="${cRad}" stroke-width="2.2" />
+            ${svgRightAngle(cx, cy, 1, 0, 0, -1)}
+            ${svgLabel(cx + rPx / 2, cy + 15, r, cRad, unit)}
+          `;
+        }
+
+        const r2 = r.mul(r);
+        let coeff = r2;
+        if (angle === 180) coeff = r2.divInt(2);
+        if (angle === 90) coeff = r2.divInt(4);
+
+        let formulaHTML = '';
+        let answerHTML = '';
+        const angleSuffix = angle === 360 ? '' : (angle === 180 ? ' ÷ 2' : ' ÷ 4');
+        const radiusExpr = angle === 180 ? `半径 = ${r.toHTML()}${unit} より、${r.toHTML()} × ${r.toHTML()}` : `${r.toHTML()} × ${r.toHTML()}`;
+
+        if (piMode === 'pi') {
+          formulaHTML = `${radiusExpr} × π${angleSuffix}`;
+          const coeffStr = coeff.den === 1 && coeff.num === 1 ? '' : coeff.toHTML();
+          answerHTML = `${coeffStr}π ${unit}²`;
+        } else {
+          const piExact = new ExactNum(314, 100, 'decimal');
+          const ans = coeff.mul(piExact);
+          formulaHTML = `${radiusExpr} × 3.14${angleSuffix}`;
+          answerHTML = `${ans.toHTML()} ${unit}²`;
+        }
+
+        return {
+          category: 'area',
+          title: angle === 360 ? '円の面積' : 'おうぎ形の面積',
+          svg: `<svg viewBox="0 0 ${SVG_W} ${SVG_H}" class="w-full h-full">${shapeSVG}</svg>`,
+          formulaHTML,
+          answerHTML
+        };
+      },
+
+      // 7. 複合図形（L字型）
+      lshape(numType, piMode, unit = 'cm') {
+        const [W, H] = generateBalancedPair(numType, 6, 12, 2.0);
+        const cw = new ExactNum(Math.round(W.num * 0.45), W.den, numType);
+        const ch = new ExactNum(Math.round(H.num * 0.45), H.den, numType);
+        const safeCw = cw.value > 0 && cw.value < W.value * 0.75 ? cw : W.divInt(2);
+        const safeCh = ch.value > 0 && ch.value < H.value * 0.75 ? ch : H.divInt(2);
+
+        const topW = W.sub(safeCw);
+        const rightH = H.sub(safeCh);
+
+        const { scale, ox, oy, drawnW, drawnH } = calcTransform(W.value, H.value);
+        const topWPx = topW.value * scale;
+        const rightHPx = rightH.value * scale;
+
+        const pts = [
+          [ox, oy],
+          [ox + topWPx, oy],
+          [ox + topWPx, oy + drawnH - rightHPx],
+          [ox + drawnW, oy + drawnH - rightHPx],
+          [ox + drawnW, oy + drawnH],
+          [ox, oy + drawnH]
+        ];
+
+        const area = W.mul(H).sub(safeCw.mul(safeCh));
+        const cTopW = DIM_COLORS.green;
+        const cLeftH = DIM_COLORS.red;
+        const cRightH = DIM_COLORS.purple;
+        const cBotW = DIM_COLORS.blue;
+
+        const svg = `
+          <svg viewBox="0 0 ${SVG_W} ${SVG_H}" class="w-full h-full">
+            <polygon points="${pts.map(p => p.join(',')).join(' ')}"
+              fill="#f8fafc" stroke="${DIM_COLORS.neutral}" stroke-width="1.4" stroke-linejoin="round" />
+            <!-- 上辺（緑） -->
+            <line x1="${ox.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${(ox + topWPx).toFixed(1)}" y2="${oy.toFixed(1)}"
+              stroke="${cTopW}" stroke-width="2.2" stroke-linecap="round" />
+            <!-- 左辺（赤） -->
+            <line x1="${ox.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${ox.toFixed(1)}" y2="${(oy + drawnH).toFixed(1)}"
+              stroke="${cLeftH}" stroke-width="2.2" stroke-linecap="round" />
+            <!-- 右縦辺（紫） -->
+            <line x1="${(ox + drawnW).toFixed(1)}" y1="${(oy + drawnH - rightHPx).toFixed(1)}" x2="${(ox + drawnW).toFixed(1)}" y2="${(oy + drawnH).toFixed(1)}"
+              stroke="${cRightH}" stroke-width="2.2" stroke-linecap="round" />
+            <!-- 下辺（青） -->
+            <line x1="${ox.toFixed(1)}" y1="${(oy + drawnH).toFixed(1)}" x2="${(ox + drawnW).toFixed(1)}" y2="${(oy + drawnH).toFixed(1)}"
+              stroke="${cBotW}" stroke-width="2.2" stroke-linecap="round" />
+
+            ${svgRightAngle(ox, oy + drawnH, 1, 0, 0, -1, 6)}
+            ${svgRightAngle(ox + topWPx, oy + drawnH - rightHPx, 1, 0, 0, -1, 6)}
+            ${svgLabel(ox + topWPx / 2, oy - 10, topW, cTopW, unit)}
+            ${svgLabel(ox - 7, oy + drawnH / 2, H, cLeftH, unit, 'end', 'middle')}
+            ${svgLabel(ox + drawnW + 7, oy + drawnH - rightHPx / 2, rightH, cRightH, unit, 'start', 'middle')}
+            ${svgLabel(ox + drawnW / 2, oy + drawnH + 15, W, cBotW, unit)}
+          </svg>
+        `;
+
+        return {
+          category: 'area',
+          title: 'L字型の面積',
+          svg,
+          formulaHTML: `${H.toHTML()} × ${topW.toHTML()} + ${rightH.toHTML()} × ${safeCw.toHTML()}`,
+          answerHTML: `${area.toHTML()} ${unit}²`
+        };
+      },
+
+      // 8. 直方体・立方体
+      box(numType, piMode, unit = 'cm') {
+        const isCube = Math.random() < 0.25;
+        let w, h, d;
+        if (isCube) {
+          w = generateDimension(numType, 3, 9);
+          h = w;
+          d = w;
+        } else {
+          [w, h] = generateBalancedPair(numType, 3, 10, 2.3);
+          d = generateDimension(numType, 3, 9);
+        }
+
+        const dx = d.value * ISO_COS;
+        const dy = d.value * ISO_SIN;
+        const boxW = w.value + dx;
+        const boxH = h.value + dy;
+
+        const { scale, ox, oy } = calcTransform(boxW, boxH);
+        const wPx = w.value * scale;
+        const hPx = h.value * scale;
+        const dxPx = dx * scale;
+        const dyPx = dy * scale;
+
+        const fx = ox;
+        const fy = oy + dyPx;
+
+        const vol = w.mul(h).mul(d);
+        const cW = DIM_COLORS.blue;
+        const cH = DIM_COLORS.red;
+        const cD = DIM_COLORS.green;
+
+        const svg = `
+          <svg viewBox="0 0 ${SVG_W} ${SVG_H}" class="w-full h-full">
+            <!-- 奥の見えない辺（破線） -->
+            <line x1="${(fx + dxPx).toFixed(1)}" y1="${oy.toFixed(1)}" x2="${(fx + dxPx).toFixed(1)}" y2="${(oy + hPx).toFixed(1)}"
+              stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="3,3" />
+            <line x1="${fx.toFixed(1)}" y1="${(fy + hPx).toFixed(1)}" x2="${(fx + dxPx).toFixed(1)}" y2="${(oy + hPx).toFixed(1)}"
+              stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="3,3" />
+            <line x1="${(fx + dxPx).toFixed(1)}" y1="${(oy + hPx).toFixed(1)}" x2="${(fx + wPx + dxPx).toFixed(1)}" y2="${(oy + hPx).toFixed(1)}"
+              stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="3,3" />
+
+            <!-- 上面・右側面（塗りつぶし） -->
+            <polygon points="${fx},${fy} ${fx + dxPx},${oy} ${fx + wPx + dxPx},${oy} ${fx + wPx},${fy}"
+              fill="#f1f5f9" stroke="${DIM_COLORS.neutral}" stroke-width="1.4" stroke-linejoin="round" />
+            <polygon points="${fx + wPx},${fy} ${fx + wPx + dxPx},${oy} ${fx + wPx + dxPx},${oy + hPx} ${fx + wPx},${fy + hPx}"
+              fill="#e2e8f0" stroke="${DIM_COLORS.neutral}" stroke-width="1.4" stroke-linejoin="round" />
+            <!-- 前面 -->
+            <rect x="${fx.toFixed(1)}" y="${fy.toFixed(1)}" width="${wPx.toFixed(1)}" height="${hPx.toFixed(1)}"
+              fill="#f8fafc" stroke="${DIM_COLORS.neutral}" stroke-width="1.4" />
+
+            <!-- 色対応する3辺の強調 -->
+            <!-- たて（赤） -->
+            <line x1="${fx.toFixed(1)}" y1="${fy.toFixed(1)}" x2="${fx.toFixed(1)}" y2="${(fy + hPx).toFixed(1)}"
+              stroke="${cH}" stroke-width="2.2" stroke-linecap="round" />
+            <!-- よこ（青） -->
+            <line x1="${fx.toFixed(1)}" y1="${(fy + hPx).toFixed(1)}" x2="${(fx + wPx).toFixed(1)}" y2="${(fy + hPx).toFixed(1)}"
+              stroke="${cW}" stroke-width="2.2" stroke-linecap="round" />
+            <!-- 奥行き（緑） -->
+            <line x1="${(fx + wPx).toFixed(1)}" y1="${(fy + hPx).toFixed(1)}" x2="${(fx + wPx + dxPx).toFixed(1)}" y2="${(oy + hPx).toFixed(1)}"
+              stroke="${cD}" stroke-width="2.2" stroke-linecap="round" />
+
+            ${svgLabel(fx + wPx / 2, fy + hPx + 14, w, cW, unit)}
+            ${svgLabel(fx - 7, fy + hPx / 2, h, cH, unit, 'end', 'middle')}
+            ${svgLabel(fx + wPx + dxPx / 2 + 8, fy + hPx - dyPx / 2 + 6, d, cD, unit, 'start', 'middle')}
+          </svg>
+        `;
+
+        return {
+          category: 'volume',
+          title: isCube ? '立方体の体積' : '直方体の体積',
+          svg,
+          formulaHTML: `${h.toHTML()} × ${w.toHTML()} × ${d.toHTML()}`,
+          answerHTML: `${vol.toHTML()} ${unit}³`
+        };
+      },
+
+      // 9. 三角柱（底面が直角三角形の角柱）
+      prism(numType, piMode, unit = 'cm') {
+        const [triB, triH] = generateBalancedPair(numType, 3, 9, 2.2);
+        const depth = generateDimension(numType, 4, 10);
+
+        const dx = depth.value * ISO_COS;
+        const dy = depth.value * ISO_SIN;
+        const boxW = triB.value + dx;
+        const boxH = triH.value + dy;
+
+        const { scale, ox, oy } = calcTransform(boxW, boxH);
+        const bPx = triB.value * scale;
+        const hPx = triH.value * scale;
+        const dxPx = dx * scale;
+        const dyPx = dy * scale;
+
+        const fx = ox;
+        const fy = oy + dyPx;
+
+        const pTop = [fx, fy];
+        const pBL = [fx, fy + hPx];
+        const pBR = [fx + bPx, fy + hPx];
+
+        const bTop = [fx + dxPx, oy];
+        const bBL = [fx + dxPx, oy + hPx];
+        const bBR = [fx + bPx + dxPx, oy + hPx];
+
+        const vol = triB.mul(triH).divInt(2).mul(depth);
+        const cB = DIM_COLORS.blue;
+        const cH = DIM_COLORS.red;
+        const cD = DIM_COLORS.green;
+
+        const svg = `
+          <svg viewBox="0 0 ${SVG_W} ${SVG_H}" class="w-full h-full">
+            <!-- 奥の見えない辺 -->
+            <line x1="${bBL[0].toFixed(1)}" y1="${bBL[1].toFixed(1)}" x2="${bTop[0].toFixed(1)}" y2="${bTop[1].toFixed(1)}"
+              stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="3,3" />
+            <line x1="${bBL[0].toFixed(1)}" y1="${bBL[1].toFixed(1)}" x2="${bBR[0].toFixed(1)}" y2="${bBR[1].toFixed(1)}"
+              stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="3,3" />
+            <line x1="${pBL[0].toFixed(1)}" y1="${pBL[1].toFixed(1)}" x2="${bBL[0].toFixed(1)}" y2="${bBL[1].toFixed(1)}"
+              stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="3,3" />
+
+            <!-- 斜面 -->
+            <polygon points="${pTop.join(',')} ${bTop.join(',')} ${bBR.join(',')} ${pBR.join(',')}"
+              fill="#e2e8f0" stroke="${DIM_COLORS.neutral}" stroke-width="1.4" stroke-linejoin="round" />
+            <!-- 前面（直角三角形） -->
+            <polygon points="${pTop.join(',')} ${pBL.join(',')} ${pBR.join(',')}"
+              fill="#f8fafc" stroke="${DIM_COLORS.neutral}" stroke-width="1.4" stroke-linejoin="round" />
+
+            <!-- 色対応する3辺の強調 -->
+            <!-- 底面の高さ（赤） -->
+            <line x1="${pTop[0].toFixed(1)}" y1="${pTop[1].toFixed(1)}" x2="${pBL[0].toFixed(1)}" y2="${pBL[1].toFixed(1)}"
+              stroke="${cH}" stroke-width="2.2" stroke-linecap="round" />
+            <!-- 底面の底辺（青） -->
+            <line x1="${pBL[0].toFixed(1)}" y1="${pBL[1].toFixed(1)}" x2="${pBR[0].toFixed(1)}" y2="${pBR[1].toFixed(1)}"
+              stroke="${cB}" stroke-width="2.2" stroke-linecap="round" />
+            <!-- 角柱の高さ・奥行き（緑） -->
+            <line x1="${pBR[0].toFixed(1)}" y1="${pBR[1].toFixed(1)}" x2="${bBR[0].toFixed(1)}" y2="${bBR[1].toFixed(1)}"
+              stroke="${cD}" stroke-width="2.2" stroke-linecap="round" />
+
+            ${svgRightAngle(pBL[0], pBL[1], 1, 0, 0, -1, 6)}
+            ${svgLabel(fx - 7, fy + hPx / 2, triH, cH, unit, 'end', 'middle')}
+            ${svgLabel(fx + bPx / 2, fy + hPx + 14, triB, cB, unit)}
+            ${svgLabel(pBR[0] + dxPx / 2 + 8, pBR[1] - dyPx / 2 + 5, depth, cD, unit, 'start', 'middle')}
+          </svg>
+        `;
+
+        return {
+          category: 'volume',
+          title: '三角柱の体積',
+          svg,
+          formulaHTML: `(${triB.toHTML()} × ${triH.toHTML()} ÷ 2) × ${depth.toHTML()}`,
+          answerHTML: `${vol.toHTML()} ${unit}³`
+        };
+      },
+
+      // 10. 円柱
+      cylinder(numType, piMode, unit = 'cm') {
+        const r = generateDimension(numType === 'fraction' ? 'integer' : numType, 2, 6);
+        const h = generateDimension(numType, 4, 11);
+
+        const diam = r.value * 2;
+        const ellipseRy = diam * 0.22;
+        const boxW = diam;
+        const boxH = h.value + ellipseRy;
+
+        const { scale, ox, oy } = calcTransform(boxW, boxH);
+        const rx = r.value * scale;
+        const ry = ellipseRy * scale;
+        const hPx = h.value * scale;
+
+        const cx = ox + rx;
+        const topY = oy + ry / 2;
+        const botY = topY + hPx;
+
+        const r2h = r.mul(r).mul(h);
+        let formulaHTML = '';
+        let answerHTML = '';
+        if (piMode === 'pi') {
+          formulaHTML = `${r.toHTML()} × ${r.toHTML()} × π × ${h.toHTML()}`;
+          answerHTML = `${r2h.toHTML()}π ${unit}³`;
+        } else {
+          const piExact = new ExactNum(314, 100, 'decimal');
+          const ans = r2h.mul(piExact);
+          formulaHTML = `${r.toHTML()} × ${r.toHTML()} × 3.14 × ${h.toHTML()}`;
+          answerHTML = `${ans.toHTML()} ${unit}³`;
+        }
+
+        const cRad = DIM_COLORS.blue;
+        const cH = DIM_COLORS.red;
+
+        const svg = `
+          <svg viewBox="0 0 ${SVG_W} ${SVG_H}" class="w-full h-full">
+            <!-- 側面 -->
+            <path d="M ${(cx - rx).toFixed(1)} ${topY.toFixed(1)} L ${(cx - rx).toFixed(1)} ${botY.toFixed(1)}
+                     A ${rx.toFixed(1)} ${ry.toFixed(1)} 0 0 0 ${(cx + rx).toFixed(1)} ${botY.toFixed(1)}
+                     L ${(cx + rx).toFixed(1)} ${topY.toFixed(1)} Z"
+              fill="#f8fafc" stroke="${DIM_COLORS.neutral}" stroke-width="1.4" />
+            <!-- 底面の奥側（破線） -->
+            <path d="M ${(cx - rx).toFixed(1)} ${botY.toFixed(1)} A ${rx.toFixed(1)} ${ry.toFixed(1)} 0 0 1 ${(cx + rx).toFixed(1)} ${botY.toFixed(1)}"
+              fill="none" stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="3,3" />
+            <!-- 上面楕円 -->
+            <ellipse cx="${cx.toFixed(1)}" cy="${topY.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}"
+              fill="#f1f5f9" stroke="${DIM_COLORS.neutral}" stroke-width="1.4" />
+            <!-- 高さ線（右母線・赤） -->
+            <line x1="${(cx + rx).toFixed(1)}" y1="${topY.toFixed(1)}" x2="${(cx + rx).toFixed(1)}" y2="${botY.toFixed(1)}"
+              stroke="${cH}" stroke-width="2.2" stroke-linecap="round" />
+            <!-- 半径線（青） -->
+            <circle cx="${cx.toFixed(1)}" cy="${topY.toFixed(1)}" r="2.3" fill="${cRad}" />
+            <line x1="${cx.toFixed(1)}" y1="${topY.toFixed(1)}" x2="${(cx + rx).toFixed(1)}" y2="${topY.toFixed(1)}"
+              stroke="${cRad}" stroke-width="2.0" />
+
+            ${svgLabel(cx + rx / 2, topY - 11, r, cRad, unit)}
+            ${svgLabel(cx + rx + 8, topY + hPx / 2, h, cH, unit, 'start', 'middle')}
+          </svg>
+        `;
+
+        return {
+          category: 'volume',
+          title: '円柱の体積',
+          svg,
+          formulaHTML,
+          answerHTML
+        };
+      }
+    };
+
+    // ==================== アプリケーション状態管理＆UI制御 ====================
+    let currentConfig = null;
+
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      document.getElementById('toast-message').textContent = msg;
+      box.classList.remove('hidden');
+      box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function hideToast() {
+      document.getElementById('toast-box').classList.add('hidden');
+    }
+
+    function toggleAllShapes(checked) {
+      document.querySelectorAll('input[name="shape"]').forEach(cb => {
+        cb.checked = checked;
+      });
+    }
+
+    function readSettings() {
+      const shapes = Array.from(document.querySelectorAll('input[name="shape"]:checked')).map(el => el.value);
+      const numType = document.querySelector('input[name="numType"]:checked').value;
+      const unitMode = document.querySelector('input[name="unitMode"]:checked').value;
+      const piMode = document.querySelector('input[name="piMode"]:checked').value;
+      const qCount = parseInt(document.querySelector('input[name="qCount"]:checked').value, 10);
+      const title = document.getElementById('print-title').value.trim() || '面積・体積のれんしゅう';
+      let sheetCount = parseInt(document.getElementById('sheet-count').value, 10);
+      if (isNaN(sheetCount) || sheetCount < 1) sheetCount = 1;
+      if (sheetCount > 20) sheetCount = 20;
+      document.getElementById('sheet-count').value = sheetCount;
+      const showMeta = document.getElementById('show-meta').checked;
+      const showAnswer = document.getElementById('show-answer').checked;
+
+      return { shapes, numType, unitMode, piMode, qCount, title, sheetCount, showMeta, showAnswer };
+    }
+
+    function generateAndShowPreview() {
+      hideToast();
+      const config = readSettings();
+
+      if (config.shapes.length === 0) {
+        showToast('出題する図形・単元を少なくとも1つ選択してください。');
+        return;
+      }
+
+      currentConfig = config;
+      renderWorksheets(config);
+
+      const settingsEl = document.getElementById('settings-view');
+      const previewEl = document.getElementById('preview-view');
+      settingsEl.classList.add('hidden');
+      settingsEl.style.display = 'none';
+      previewEl.classList.remove('hidden');
+      previewEl.style.display = 'flex';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function regenerateProblems() {
+      if (!currentConfig) return;
+      renderWorksheets(currentConfig);
+    }
+
+    function backToSettings() {
+      const settingsEl = document.getElementById('settings-view');
+      const previewEl = document.getElementById('preview-view');
+      previewEl.classList.add('hidden');
+      previewEl.style.display = 'none';
+      settingsEl.classList.remove('hidden');
+      settingsEl.style.display = 'block';
+    }
+
+    /**
+     * 問題リストを指定枚数分生成し、A4用紙HTML（問題ページ群＋解答ページ群）を構築する
+     */
+    function renderWorksheets(config) {
+      const allSets = [];
+
+      for (let s = 0; s < config.sheetCount; s++) {
+        const problems = [];
+        // 選択された図形を均等かつランダム順に割り当て
+        const pool = [];
+        while (pool.length < config.qCount) {
+          const shuffled = [...config.shapes].sort(() => Math.random() - 0.5);
+          pool.push(...shuffled);
+        }
+
+        for (let i = 0; i < config.qCount; i++) {
+          const shapeKey = pool[i];
+          const generator = ShapeGenerators[shapeKey];
+          const unit = config.unitMode === 'mixed'
+            ? (Math.random() < 0.5 ? 'cm' : 'm')
+            : config.unitMode;
+          const prob = generator(config.numType, config.piMode, unit);
+          prob.number = i + 1;
+          problems.push(prob);
+        }
+        allSets.push(problems);
+      }
+
+      const container = document.getElementById('preview-container');
+      container.innerHTML = '';
+
+      // 1〜N枚目：問題プリント（まとめて印刷しやすいよう問題ページを先に連続配置）
+      allSets.forEach((problems, idx) => {
+        container.appendChild(createSheetElement(config, problems, false, idx + 1));
+      });
+
+      // N+1〜2N枚目：解答・解説プリント（オプション有効時）
+      if (config.showAnswer) {
+        allSets.forEach((problems, idx) => {
+          container.appendChild(createSheetElement(config, problems, true, idx + 1));
+        });
+      }
+    }
+
+    /**
+     * A4縦シート（1ページ分）のDOMを生成
+     */
+    function createSheetElement(config, problems, isAnswerSheet, sheetIndex = 1) {
+      const sheet = document.createElement('div');
+      sheet.className = 'a4-sheet worksheet-font text-slate-900';
+
+      // 問題数に応じた段数（4問=2段, 6問=3段, 8問=4段）
+      const rows = config.qCount / 2;
+
+      // シート番号表記（例: No.01 / No.01-ANS）
+      const sheetNumStr = String(sheetIndex).padStart(2, '0');
+      const pageCode = isAnswerSheet ? `No.${sheetNumStr}-ANS` : `No.${sheetNumStr}`;
+
+      // ヘッダー部分（タイトル・日付・名前・点数欄）
+      const badgeHTML = isAnswerSheet
+        ? `<span class="inline-block px-2.5 py-0.5 rounded bg-rose-100 text-rose-700 border border-rose-300 text-xs font-bold mr-2 align-middle">解答・解説</span>`
+        : '';
+
+      const metaHTML = config.showMeta ? `
+        <div class="flex items-end justify-between gap-4 mt-2.5 text-sm">
+          <div class="text-slate-700 tracking-wider">
+            <span class="inline-block w-10 border-b border-slate-400 text-center"></span>年
+            <span class="inline-block w-8 border-b border-slate-400 text-center"></span>月
+            <span class="inline-block w-8 border-b border-slate-400 text-center"></span>日
+          </div>
+          <div class="flex items-end gap-3 flex-1 justify-end">
+            <div class="border border-slate-700 rounded-md px-3 py-1.5 flex items-center gap-2 min-w-[210px]">
+              <span class="text-xs font-bold text-slate-600">なまえ</span>
+              <span class="flex-1"></span>
+            </div>
+            <div class="border border-slate-700 rounded-md px-3 py-1.5 flex items-center gap-1 min-w-[95px] justify-end">
+              <span class="text-xs text-slate-500 mr-1">点数</span>
+              <span class="font-bold text-base">／ 100</span>
+            </div>
+          </div>
+        </div>
+      ` : '';
+
+      // リード文（面積・体積の混在状況に応じて自動調整）
+      const hasArea = problems.some(p => p.category === 'area');
+      const hasVol = problems.some(p => p.category === 'volume');
+      let instruction = '次の図形の面積を求めましょう。';
+      if (hasArea && hasVol) instruction = '次の図形の面積や体積を求めましょう。';
+      else if (hasVol) instruction = '次の立体の体積を求めましょう。';
+
+      if (problems.some(p => p.title.includes('円'))) {
+        instruction += config.piMode === 'pi'
+          ? '（円周率は π とします）'
+          : '（円周率は 3.14 とします）';
+      }
+
+      // 問題カード群の生成
+      const cardsHTML = problems.map(prob => {
+        // 式・答え欄（問題用紙は空白、解答用紙は赤字で解答を表示）
+        const workAreaHTML = isAnswerSheet ? `
+          <div class="mt-auto pt-1.5 border-t border-dashed border-slate-300 text-xs">
+            <div class="text-rose-600 font-medium leading-snug">
+              <span class="inline-block px-1 py-0.2 bg-rose-50 border border-rose-200 rounded text-[10px] mr-1">式</span>${prob.formulaHTML}
+            </div>
+            <div class="text-right text-rose-600 font-bold text-sm mt-1">
+              <span class="text-xs font-normal text-slate-600 mr-1">答え</span>${prob.answerHTML}
+            </div>
+          </div>
+        ` : `
+          <div class="mt-auto pt-1.5 border-t border-dashed border-slate-300 flex flex-col justify-between ${rows === 4 ? 'h-[54px]' : rows === 3 ? 'h-[68px]' : 'h-[88px]'}">
+            <div class="text-[11px] text-slate-500">（式）</div>
+            <div class="text-right text-xs text-slate-700">
+              答え（ <span class="inline-block w-28"></span> ）
+            </div>
+          </div>
+        `;
+
+        return `
+          <div class="border border-slate-300 rounded-xl p-2.5 flex flex-col justify-between bg-white">
+            <!-- 問題番号と図形名 -->
+            <div class="flex items-center justify-between mb-1">
+              <div class="flex items-center gap-1.5">
+                <span class="w-5 h-5 rounded-full bg-slate-800 text-white text-xs font-bold flex items-center justify-center">${prob.number}</span>
+                <span class="text-xs font-bold text-slate-600">${prob.title}</span>
+              </div>
+            </div>
+
+            <!-- 動的SVG図形表示エリア -->
+            <div class="flex-1 flex items-center justify-center min-h-0 my-0.5">
+              ${prob.svg}
+            </div>
+
+            <!-- 式・答え書き込み欄 -->
+            ${workAreaHTML}
+          </div>
+        `;
+      }).join('');
+
+      sheet.innerHTML = `
+        <!-- プリント上部ヘッダー -->
+        <div class="border-b-2 border-slate-800 pb-2.5 mb-2.5 shrink-0">
+          <div class="flex items-center justify-between">
+            <h1 class="text-xl font-bold tracking-tight text-slate-900">
+              ${badgeHTML}${escapeHTML(config.title)}
+            </h1>
+            <span class="text-xs text-slate-400 font-mono">${pageCode}</span>
+          </div>
+          ${metaHTML}
+        </div>
+
+        <!-- 問題文リード -->
+        <div class="text-xs font-bold text-slate-800 mb-2 shrink-0 flex items-center gap-1.5">
+          <span class="inline-block w-3.5 h-3.5 border-2 border-slate-800 text-[9px] flex items-center justify-center font-bold">1</span>
+          <span>${instruction}</span>
+        </div>
+
+        <!-- 問題グリッド（2列 × 2〜4段） -->
+        <div class="flex-1 grid grid-cols-2 gap-3 min-h-0" style="grid-template-rows: repeat(${rows}, minmax(0, 1fr));">
+          ${cardsHTML}
+        </div>
+      `;
+
+      return sheet;
+    }
+
+    function escapeHTML(str) {
+      return str.replace(/[&<>"']/g, match => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      }[match]));
+    }
+  </script>
+</body>
+</html>
